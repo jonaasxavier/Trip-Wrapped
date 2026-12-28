@@ -1,0 +1,302 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Minhas viagens do ano</title>
+<meta name="claude:search" content="Gerador de vídeo de retrospectiva de viagens: um globo 3D gira, a câmera aproxima e afasta enquanto um avião voa em arco de cidade em cidade, com contador de quilômetros viajados. Você cola os trechos, escolhe formato horizontal, vertical ou quadrado e grava o vídeo. Parecido com os mapas animados de viagem do fim de ano.">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Unbounded:wght@400;600;700;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#050d16;--panel:#0b1825;--ink:#f6f1e7;--mute:#93a7b8;--line:#1c3347;--acc:#ff4d2e;--d:Unbounded,system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+header{max-width:1240px;margin:0 auto;padding:26px 16px 4px}
+h1{font:800 clamp(28px,4.6vw,46px)/1.05 var(--d);margin:0;letter-spacing:-.01em}
+header p{margin:8px 0 0;color:var(--mute);max-width:66ch}
+main{max-width:1240px;margin:0 auto;padding:16px 16px 48px;display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:20px;align-items:start}
+@media(max-width:880px){main{grid-template-columns:minmax(0,1fr)}}
+#stage{display:flex;justify-content:center;background:#02070c;border-radius:16px;overflow:hidden}
+canvas{display:block;max-width:100%;max-height:80vh;width:auto;height:auto}
+aside{background:var(--panel);border-radius:16px;padding:18px;display:grid;gap:14px}
+label{display:grid;gap:6px;font-weight:600;font-size:15px}
+input,textarea,select{font:16px/1.4 Inter,system-ui,sans-serif;color:var(--ink);background:#06111b;border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:260px;resize:vertical;font-size:15px}
+input:focus,textarea:focus,select:focus,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+button{font:600 15px var(--d);min-height:48px;border-radius:12px;border:0;padding:0 14px;cursor:pointer}
+#play{background:var(--ink);color:var(--bg)}
+#rec{background:var(--acc);color:#fff}
+button:disabled{opacity:.5;cursor:default}
+small,.hint{color:var(--mute);font-size:13px;font-weight:400}
+#msg{font-size:14px;color:#ffc9bd}
+#msg:empty{display:none}
+#out video{width:100%;border-radius:10px;margin-top:6px}
+</style>
+</head>
+<body>
+<header>
+<h1>Minhas viagens do ano</h1>
+<p>Cole os trechos, um por linha, do jeito que você anotou: "Lisboa Doha". O globo gira, a câmera aproxima e afasta e o avião voa em arco de uma cidade para a outra, somando os quilômetros.</p>
+</header>
+<main>
+<section>
+<div id="stage"><canvas id="cv" width="1920" height="1080" aria-label="Globo animado com a rota das viagens"></canvas></div>
+<p class="hint" id="load">Carregando o mapa…</p>
+</section>
+<aside>
+<label>Título do vídeo<input id="title" value="2026 Travel Recap"></label>
+<label>Trechos, um por linha
+<textarea id="trips" spellcheck="false">Lisboa Doha
+Doha Delhi
+Delhi Agra
+Agra Delhi
+Delhi Bangkok
+Bangkok Chiang Mai
+Chiang Mai Bangkok
+Bangkok Phnom Phen
+Phnom Phen Saigon
+Saigon Brunei
+Brunei Londres
+Londres Lisboa
+Lisboa Porto
+Porto Santiago
+Santiago Porto
+Porto Málaga
+Málaga Porto
+Porto Recife
+Recife Manaus
+Manaus Boa Vista Roraima
+Boa Vista Roraima Brasilia
+Brasilia Joao Pessoa</textarea>
+<small>Também aceita uma cidade por linha. "Santiago" aqui é Santiago de Compostela, na Espanha; para o Chile escreva "Santiago do Chile". Cidade que eu não conhecer: escreva <b>Nome; latitude; longitude</b>.</small>
+</label>
+<label>Formato<select id="fmt"><option value="h">Horizontal 16:9</option><option value="v">Vertical 9:16</option><option value="s">Quadrado 1:1</option></select></label>
+<div class="row">
+<label>Idioma do vídeo<select id="lang"><option value="en">English</option><option value="pt">Português</option></select></label>
+<label>Ritmo<select id="speed"><option value="1">Normal</option><option value="0.7">Rápido</option><option value="1.35">Calmo</option></select></label>
+</div>
+<div id="msg" role="status"></div>
+<div class="row"><button id="play">▶ Assistir</button><button id="rec">● Gravar</button></div>
+<small id="recinfo">Gravar toca a animação inteira e depois oferece o vídeo para baixar. Deixe a aba aberta até o fim.</small>
+<div id="out"></div>
+</aside>
+</main>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+<script>
+{
+const CITIES=[
+["São Paulo",-23.55,-46.63,"sao paulo","sp","guarulhos"],["Rio de Janeiro",-22.91,-43.17,"rio"],["Brasília",-15.79,-47.88],["Salvador",-12.97,-38.5],["Fortaleza",-3.73,-38.53],["Recife",-8.05,-34.88],["Belo Horizonte",-19.92,-43.94,"bh"],["Curitiba",-25.43,-49.27],["Porto Alegre",-30.03,-51.23],["Florianópolis",-27.6,-48.55,"floripa"],["Manaus",-3.12,-60.02],["Belém",-1.46,-48.5],["Natal",-5.79,-35.21],["Maceió",-9.67,-35.74],["João Pessoa",-7.12,-34.86],["Aracaju",-10.91,-37.07],["São Luís",-2.53,-44.3],["Teresina",-5.09,-42.8],["Goiânia",-16.69,-49.26],["Cuiabá",-15.6,-56.1],["Campo Grande",-20.47,-54.62],["Vitória",-20.32,-40.34],["Foz do Iguaçu",-25.55,-54.59],["Gramado",-29.37,-50.87],["Porto Seguro",-16.45,-39.06],["Fernando de Noronha",-3.85,-32.42,"noronha"],["Bonito",-21.13,-56.48],["Campinas",-22.91,-47.06],["Santos",-23.96,-46.33],["Ribeirão Preto",-21.18,-47.81],["Balneário Camboriú",-26.99,-48.63],["Jericoacoara",-2.79,-40.51,"jeri"],["Porto de Galinhas",-8.5,-35],["Ilhéus",-14.79,-39.05],["Búzios",-22.75,-41.88],["Paraty",-23.22,-44.71],["Ouro Preto",-20.39,-43.5],["Uberlândia",-18.92,-48.28],["Londrina",-23.31,-51.16],["Joinville",-26.3,-48.85],["Palmas",-10.18,-48.33],["Macapá",.03,-51.07],["Boa Vista",2.82,-60.67,"boa vista roraima","boa vista rr"],["Porto Velho",-8.76,-63.9],["Rio Branco",-9.97,-67.81],
+["Buenos Aires",-34.6,-58.38],["Bariloche",-41.13,-71.31],["Mendoza",-32.89,-68.83],["Ushuaia",-54.8,-68.3],["Santiago do Chile",-33.45,-70.67,"santiago de chile"],["Montevidéu",-34.9,-56.16,"montevideo"],["Punta del Este",-34.96,-54.95],["Assunção",-25.26,-57.58,"asuncion"],["Lima",-12.05,-77.04],["Cusco",-13.53,-71.97],["Bogotá",4.71,-74.07],["Cartagena",10.39,-75.48],["Medellín",6.24,-75.58],["Quito",-.18,-78.47],["La Paz",-16.5,-68.15],["Caracas",10.49,-66.88],["Cidade do Panamá",8.98,-79.52,"panama"],["San José",9.93,-84.08],["Havana",23.11,-82.37],["Punta Cana",18.58,-68.4],["Cancún",21.16,-86.85,"cancun"],["Cidade do México",19.43,-99.13,"mexico","ciudad de mexico"],
+["Nova York",40.71,-74.01,"new york","ny","nyc"],["Miami",25.76,-80.19],["Orlando",28.54,-81.38],["Los Angeles",34.05,-118.24],["San Francisco",37.77,-122.42],["Las Vegas",36.17,-115.14],["Chicago",41.88,-87.63],["Boston",42.36,-71.06],["Washington",38.9,-77.04],["Nova Orleans",29.95,-90.07,"new orleans"],["Seattle",47.61,-122.33],["Houston",29.76,-95.37],["Dallas",32.78,-96.8],["Atlanta",33.75,-84.39],["Honolulu",21.31,-157.86,"havai","hawaii"],["Toronto",43.65,-79.38],["Montreal",45.5,-73.57],["Vancouver",49.28,-123.12],
+["Lisboa",38.72,-9.14,"lisbon"],["Porto",41.15,-8.61,"oporto"],["Faro",37.02,-7.93,"algarve"],["Funchal",32.65,-16.91,"madeira"],["Santiago de Compostela",42.88,-8.54,"santiago","compostela"],["Madri",40.42,-3.7,"madrid"],["Barcelona",41.39,2.17],["Sevilha",37.39,-5.98,"sevilla","seville"],["Málaga",36.72,-4.42,"malaga"],["Valência",39.47,-.38,"valencia"],["Ibiza",38.91,1.43],["Paris",48.86,2.35],["Nice",43.7,7.27],["Lyon",45.76,4.84],["Marselha",43.3,5.37,"marseille"],["Londres",51.51,-.13,"london"],["Edimburgo",55.95,-3.19,"edinburgh"],["Dublin",53.35,-6.26],["Amsterdã",52.37,4.9,"amsterdam","amsterda"],["Bruxelas",50.85,4.35,"brussels"],["Berlim",52.52,13.4,"berlin"],["Munique",48.14,11.58,"munich","munchen"],["Frankfurt",50.11,8.68],["Zurique",47.38,8.54,"zurich"],["Genebra",46.2,6.14,"geneva"],["Viena",48.21,16.37,"vienna","wien"],["Praga",50.08,14.44,"prague"],["Budapeste",47.5,19.04,"budapest"],["Varsóvia",52.23,21.01,"warsaw"],["Cracóvia",50.06,19.94,"krakow"],["Roma",41.9,12.5,"rome"],["Milão",45.46,9.19,"milan","milano"],["Veneza",45.44,12.32,"venice","venezia"],["Florença",43.77,11.26,"florence","firenze"],["Nápoles",40.85,14.27,"naples","napoli"],["Atenas",37.98,23.73,"athens"],["Santorini",36.39,25.46],["Istambul",41.01,28.98,"istanbul"],["Capadócia",38.64,34.83,"cappadocia"],["Copenhague",55.68,12.57,"copenhagen"],["Estocolmo",59.33,18.07,"stockholm"],["Oslo",59.91,10.75],["Helsinque",60.17,24.94,"helsinki"],["Reykjavík",64.15,-21.94,"reykjavik"],["Dubrovnik",42.65,18.09],["Moscou",55.76,37.62,"moscow"],
+["Dubai",25.2,55.27],["Abu Dhabi",24.45,54.38],["Doha",25.29,51.53],["Tel Aviv",32.09,34.78],["Jerusalém",31.77,35.21,"jerusalem"],["Cairo",30.04,31.24],["Marrakech",31.63,-8,"marraquexe"],["Cidade do Cabo",-33.92,18.42,"cape town"],["Joanesburgo",-26.2,28.05,"johannesburg"],["Nairóbi",-1.29,36.82,"nairobi"],["Zanzibar",-6.16,39.19],["Luanda",-8.84,13.23],["Maputo",-25.97,32.57],["Praia",14.93,-23.51,"cabo verde"],
+["Tóquio",35.68,139.69,"tokyo","toquio"],["Kyoto",35.01,135.77,"quioto"],["Osaka",34.69,135.5],["Seul",37.57,126.98,"seoul"],["Pequim",39.9,116.4,"beijing"],["Xangai",31.23,121.47,"shanghai"],["Hong Kong",22.32,114.17],["Bangkok",13.76,100.5,"banguecoque","bangcoc"],["Chiang Mai",18.79,98.98],["Phuket",7.88,98.39],["Phnom Penh",11.56,104.92,"phnom phen","pnom penh","phnom pen"],["Siem Reap",13.36,103.86],["Saigon",10.82,106.63,"ho chi minh","ho chi minh city","sai gon"],["Hanói",21.03,105.85,"hanoi"],["Brunei",4.9,114.94,"bandar seri begawan"],["Singapura",1.35,103.82,"singapore"],["Bali",-8.41,115.19,"denpasar"],["Kuala Lumpur",3.14,101.69],["Manila",14.6,120.98],["Delhi",28.61,77.21,"nova delhi","new delhi","dehli","deli"],["Agra",27.18,78.01],["Jaipur",26.91,75.79],["Mumbai",19.08,72.88],["Goa",15.5,73.83],["Maldivas",4.18,73.51,"male","maldives"],["Katmandu",27.72,85.32,"kathmandu"],
+["Sydney",-33.87,151.21],["Melbourne",-37.81,144.96],["Auckland",-36.85,174.76],["Queenstown",-45.03,168.66]];
+const PT={"Brazil":"Brasil","United States of America":"Estados Unidos","Spain":"Espanha","France":"França","Italy":"Itália","United Kingdom":"Reino Unido","Germany":"Alemanha","Netherlands":"Holanda","Belgium":"Bélgica","Switzerland":"Suíça","Austria":"Áustria","Greece":"Grécia","Turkey":"Turquia","Mexico":"México","Canada":"Canadá","Colombia":"Colômbia","Dominican Rep.":"Rep. Dominicana","Panama":"Panamá","Japan":"Japão","South Korea":"Coreia do Sul","Thailand":"Tailândia","Indonesia":"Indonésia","Singapore":"Singapura","United Arab Emirates":"Emirados Árabes","Qatar":"Catar","Egypt":"Egito","Morocco":"Marrocos","South Africa":"África do Sul","Australia":"Austrália","New Zealand":"Nova Zelândia","India":"Índia","Ireland":"Irlanda","Czechia":"Tchéquia","Hungary":"Hungria","Poland":"Polônia","Denmark":"Dinamarca","Sweden":"Suécia","Norway":"Noruega","Finland":"Finlândia","Iceland":"Islândia","Croatia":"Croácia","Russia":"Rússia","Vietnam":"Vietnã","Philippines":"Filipinas","Malaysia":"Malásia","Kenya":"Quênia","Tanzania":"Tanzânia","Ecuador":"Equador","Bolivia":"Bolívia","Uruguay":"Uruguai","Paraguay":"Paraguai","Cambodia":"Camboja","Nepal":"Nepal","Mozambique":"Moçambique","Maldives":"Maldivas"};
+const EN={"Lisboa":"Lisbon","Londres":"London","Madri":"Madrid","Sevilha":"Seville","Valência":"Valencia","Roma":"Rome","Milão":"Milan","Veneza":"Venice","Florença":"Florence","Nápoles":"Naples","Atenas":"Athens","Istambul":"Istanbul","Capadócia":"Cappadocia","Nova York":"New York","Nova Orleans":"New Orleans","Cidade do México":"Mexico City","Cidade do Panamá":"Panama City","Cidade do Cabo":"Cape Town","Joanesburgo":"Johannesburg","Nairóbi":"Nairobi","Tóquio":"Tokyo","Seul":"Seoul","Pequim":"Beijing","Xangai":"Shanghai","Singapura":"Singapore","Hanói":"Hanoi","Amsterdã":"Amsterdam","Bruxelas":"Brussels","Berlim":"Berlin","Munique":"Munich","Zurique":"Zurich","Genebra":"Geneva","Viena":"Vienna","Praga":"Prague","Budapeste":"Budapest","Varsóvia":"Warsaw","Cracóvia":"Krakow","Copenhague":"Copenhagen","Estocolmo":"Stockholm","Helsinque":"Helsinki","Moscou":"Moscow","Edimburgo":"Edinburgh","Marselha":"Marseille","Montevidéu":"Montevideo","Assunção":"Asunción","Santiago do Chile":"Santiago","Jerusalém":"Jerusalem","Maldivas":"Maldives","Katmandu":"Kathmandu"};
+const CEN={"United States of America":"United States","Dominican Rep.":"Dominican Republic","Czechia":"Czech Republic"};
+const TX={en:{kmT:"kilometers traveled",stop:(i,n)=>`Stop ${i} of ${n}`,start:"Departure",since:(k,c)=>`+${k} from ${c}`,flights:"flights",cities:"cities",ctry:n=>n===1?"country":"countries",kmL:"km traveled"},
+pt:{kmT:"quilômetros viajados",stop:(i,n)=>`Parada ${i} de ${n}`,start:"Partida",since:(k,c)=>`+${k} desde ${c}`,flights:"voos",cities:"cidades",ctry:n=>n===1?"país":"países",kmL:"km viajados"}};
+const tx=()=>TX[$("lang").value]||TX.en,isEn=()=>$("lang").value!=="pt",dn=s=>isEn()?(EN[s.name]||s.name):s.name,cn=s=>s.f?(isEn()?(CEN[s.f.properties.name]||s.f.properties.name):(PT[s.f.properties.name]||s.f.properties.name)):"";
+const norm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9 ]/g," ").replace(/\s+/g," ").trim();
+const IDX=new Map();for(const [n,la,lo,...al] of CITIES)for(const k of [n,...al])IDX.set(norm(k),{name:n,lat:la,lon:lo});
+const look=s=>{s=s.trim();const m=s.match(/^(.+?);\s*(-?\d+(?:[.,]\d+)?)\s*;\s*(-?\d+(?:[.,]\d+)?)$/);if(m)return {name:m[1].trim(),lat:+m[2].replace(",","."),lon:+m[3].replace(",",".")};return IDX.get(norm(s))||null};
+
+const $=i=>document.getElementById(i),cv=$("cv"),ctx=cv.getContext("2d");
+const C={space:"#03080e",oceanA:"#0f4466",oceanB:"#06213a",land:"#efe8d8",visit:"#ffb39e",border:"rgba(5,20,35,.28)",route:"#ff4d2e",past:"rgba(255,140,110,.85)",ink:"#ffffff",soft:"#ffcfc2",D:"Unbounded, sans-serif",B:"Inter, sans-serif"};
+let world,borders,stars=[],stops=[],legs=[],tl=null,t0=0,playing=false,started=false,rec=null,countries=[],totalKm=0;
+const proj=d3.geoOrthographic().precision(.5),path=d3.geoPath(proj,ctx),grat=d3.geoGraticule10();
+const e3=t=>t<.5?4*t*t*t:1-(-2*t+2)**3/2,e5=t=>t<.5?16*t**5:1-(-2*t+2)**5/2,clamp=(x,a,b)=>Math.max(a,Math.min(b,x)),lerp=(a,b,t)=>a+(b-a)*t,lg=(a,b,t)=>Math.exp(lerp(Math.log(a),Math.log(b),t));
+const loc=()=>$("lang").value==="pt"?"pt-BR":"en-US",km=k=>Math.round(k).toLocaleString(loc())+" km",LL=s=>[s.lon,s.lat];
+const hOf=L=>(.05+.12*Math.sqrt(L.d/Math.PI))*.55;
+
+function parse(){
+  const bad=[],seq=[];
+  for(const raw of $("trips").value.split("\n")){
+    const line=raw.trim();if(!line)continue;
+    let parts=line.split(/\s*(?:→|->|>|–|—|\s-\s|,|\bpara\b|\bate\b|\baté\b)\s*/i).filter(Boolean),got=null;
+    if(parts.length>1&&parts.every(look))got=parts.map(look);
+    else if(look(line))got=[look(line)];
+    else{const w=line.split(/\s+/);for(let i=1;i<w.length&&!got;i++){const a=look(w.slice(0,i).join(" ")),b=look(w.slice(i).join(" "));if(a&&b)got=[a,b]}}
+    if(!got){bad.push(line);continue}
+    for(const c of got)if(!seq.length||seq.at(-1).name!==c.name)seq.push(c);
+  }
+  return {seq,bad};
+}
+function countryOf(s){if(!world)return null;for(const r of [0,.15,.35,.7])for(const [dx,dy] of r?[[r,0],[-r,0],[0,r],[0,-r],[r,r],[-r,-r],[r,-r],[-r,r]]:[[0,0]])for(const f of world.features)if(d3.geoContains(f,[s.lon+dx,s.lat+dy]))return f;return null}
+const sz=()=>{const W=cv.width,H=cv.height,m=Math.min(W,H);return {W,H,m,S0:m*.4}};
+
+function build(){
+  const {seq,bad}=parse(),sp=+$("speed").value,{m}=sz();
+  $("msg").textContent=bad.length?"Não reconheci: "+bad.join(" · ")+". Escreva Nome; latitude; longitude.":seq.length<2?"Coloque pelo menos um trecho.":"";
+  stops=seq.map(s=>{const f=countryOf(s);return {...s,f,country:f?(PT[f.properties.name]||f.properties.name):""}});
+  legs=[];totalKm=0;
+  for(let i=1;i<stops.length;i++){const d=d3.geoDistance(LL(stops[i-1]),LL(stops[i]));legs.push({d,km:d*6371,cum:(totalKm+=d*6371),ip:d3.geoInterpolate(LL(stops[i-1]),LL(stops[i]))})}
+  const seen=new Set();countries=[];for(const s of stops)if(s.f&&!seen.has(s.f)){seen.add(s.f);countries.push(s.f)}
+  stops.forEach((s,i)=>{const ds=[legs[i-1]?.d,legs[i]?.d].filter(x=>x!=null);const dm=Math.min(...ds,1);s.z=clamp(m*.3/dm,m*2,m*3.8)});
+  const seg=[];let T=0;const add=(type,d,o)=>{seg.push({type,t:T,d:d*sp,...o});T+=d*sp};
+  if(stops.length>1){
+    add("intro",3.2);add("zoomin",1.6);add("hold",1.7,{i:0});
+    legs.forEach((g,k)=>{add("fly",2.3+2.7*Math.sqrt(g.d/Math.PI),{i:k+1,g});add("hold",1.7,{i:k+1})});
+    add("zoomout",2);add("spin",5.5);add("end",6.5);
+  }
+  tl={seg,T};
+}
+
+function state(t){
+  const {S0}=sz();
+  if(!started||!tl||!tl.seg.length)return {lon:-(t*7)%360+20,lat:-10,scale:S0,done:-1};
+  t=clamp(t,0,tl.T-1e-6);
+  const g=tl.seg.find(s=>t>=s.t&&t<s.t+s.d)||tl.seg.at(-1),u=clamp((t-g.t)/g.d,0,1),s0=stops[0];
+  if(g.type==="intro"){const e=e3(u);return {lon:s0.lon+lerp(110,0,e),lat:lerp(0,s0.lat*.7,e),scale:S0,done:-1,title:Math.min(1,u*4,(1-u)*5)}}
+  if(g.type==="zoomin"){const e=e5(u);return {lon:s0.lon,lat:lerp(s0.lat*.7,s0.lat,e),scale:lg(S0,s0.z,e),done:-1,km:0,kmA:u}}
+  if(g.type==="hold"){const s=stops[g.i];return {lon:s.lon,lat:s.lat,scale:s.z*(1+.06*u),done:g.i,card:g.i,cardA:Math.min(1,u*5,(1-u)*7),km:g.i?legs[g.i-1].cum:0}}
+  if(g.type==="fly"){
+    const a=stops[g.i-1],b=stops[g.i],L=g.g,pe=e3(u),ce=e5(u)*.75+pe*.25,c=L.ip(ce),p=L.ip(pe),p2=L.ip(Math.min(1,pe+.003));
+    const out=clamp(Math.min(a.z,b.z)/(1+L.d*9),S0*.95,Math.min(a.z,b.z)),bump=Math.sin(Math.PI*u);
+    const base=lg(a.z*1.06,b.z,e3(u)),sc=lg(base,out,bump**.9);
+    return {lon:c[0],lat:c[1],scale:sc,done:g.i-1,fly:{i:g.i,e:pe,p,p2},km:(L.cum-L.km)+L.km*pe}
+  }
+  const last=stops.at(-1);
+  if(g.type==="zoomout"){const e=e5(u);return {lon:last.lon,lat:lerp(last.lat,10,e),scale:lg(last.z*1.06,S0*.86,e),done:stops.length-1,km:totalKm}}
+  if(g.type==="spin")return {lon:last.lon-e3(u)*300,lat:10,scale:S0*.86,done:stops.length-1,spin:1};
+  const e=e3(Math.min(1,u*2.2));return {lon:last.lon-300-u*40,lat:10,scale:S0*lerp(.86,.62,e),done:stops.length-1,spin:1,fade:e,end:u}
+}
+
+function lift(ll,h){const p=proj(ll),[cx,cy]=proj.translate();return [cx+(p[0]-cx)*(1+h),cy+(p[1]-cy)*(1+h)]}
+function front(ll,cen,pad=0){return d3.geoDistance(ll,cen)<Math.PI/2+pad}
+function arc(L,e0,e1,hmax,cen,n=90){
+  ctx.beginPath();let pen=false;
+  for(let k=0;k<=n;k++){const e=lerp(e0,e1,k/n),ll=L.ip(e),h=hmax*Math.sin(Math.PI*e);
+    if(!front(ll,cen,.05)){pen=false;continue}const q=lift(ll,h);pen?ctx.lineTo(q[0],q[1]):ctx.moveTo(q[0],q[1]);pen=true}
+}
+function plane(x,y,ang,s,shadow){
+  ctx.save();ctx.translate(x,y);ctx.rotate(ang);ctx.scale(s/24,s/24);
+  ctx.fillStyle=shadow?"rgba(0,12,25,.32)":"#fff";ctx.beginPath();
+  ctx.moveTo(0,-12);ctx.bezierCurveTo(1.6,-12,1.8,-9,1.8,-6);ctx.lineTo(1.8,-2.5);ctx.lineTo(11,3);ctx.lineTo(11,5.5);ctx.lineTo(1.8,2.8);ctx.lineTo(1.6,8);ctx.lineTo(4.5,10.5);ctx.lineTo(4.5,12.3);ctx.lineTo(0,11);
+  ctx.lineTo(-4.5,12.3);ctx.lineTo(-4.5,10.5);ctx.lineTo(-1.6,8);ctx.lineTo(-1.8,2.8);ctx.lineTo(-11,5.5);ctx.lineTo(-11,3);ctx.lineTo(-1.8,-2.5);ctx.lineTo(-1.8,-6);ctx.bezierCurveTo(-1.8,-9,-1.6,-12,0,-12);ctx.fill();
+  if(!shadow){ctx.fillStyle=C.route;ctx.fillRect(-.7,8.6,1.4,2.4)}
+  ctx.restore();
+}
+function fnt(size,font){return `${font==="D"?"700":"500"} ${size}px ${font==="D"?C.D:C.B}`}
+function txt(s,x,y,size,font,col,al="left",a=1,halo){ctx.globalAlpha=a;ctx.font=fnt(size,font);ctx.textAlign=al;ctx.textBaseline="alphabetic";if(halo){ctx.lineJoin="round";ctx.lineWidth=size/3.2;ctx.strokeStyle=halo;ctx.strokeText(s,x,y)}ctx.fillStyle=col;ctx.fillText(s,x,y);ctx.globalAlpha=1}
+function fit(s,size,font,maxW){ctx.font=fnt(size,font);const w=ctx.measureText(s).width;return w>maxW?size*maxW/w:size}
+
+function draw(t){
+  const {W,H,m,S0}=sz(),st=state(t),vert=H>W,cen=[st.lon,st.lat];
+  const cy=H/2+(vert?-H*.03:0);
+  proj.translate([W/2,cy]).scale(st.scale).rotate([-st.lon,-st.lat]);
+  const R=st.scale;
+  ctx.fillStyle=C.space;ctx.fillRect(0,0,W,H);
+  for(const s of stars){ctx.globalAlpha=s.a;ctx.fillStyle="#fff";ctx.fillRect(s.x*W,s.y*H,s.r,s.r)}ctx.globalAlpha=1;
+  if(R<Math.hypot(W,H)){const gl=ctx.createRadialGradient(W/2,cy,R*.97,W/2,cy,R*1.14);gl.addColorStop(0,"rgba(120,200,255,.5)");gl.addColorStop(.4,"rgba(90,170,255,.16)");gl.addColorStop(1,"rgba(90,170,255,0)");ctx.fillStyle=gl;ctx.beginPath();ctx.arc(W/2,cy,R*1.14,0,7);ctx.fill()}
+  const og=ctx.createRadialGradient(W/2-R*.3,cy-R*.35,R*.05,W/2,cy,R);og.addColorStop(0,C.oceanA);og.addColorStop(1,C.oceanB);
+  ctx.beginPath();path({type:"Sphere"});ctx.fillStyle=og;ctx.fill();
+  ctx.beginPath();path(grat);ctx.strokeStyle="rgba(255,255,255,.06)";ctx.lineWidth=1;ctx.stroke();
+  if(world){
+    ctx.beginPath();path(world);ctx.fillStyle=C.land;ctx.fill();
+    const upto=st.done+(st.fly&&st.fly.e>.97?1:0),vis=new Set();for(let i=0;i<=upto&&i<stops.length;i++)if(stops[i].f)vis.add(stops[i].f);
+    if(vis.size){ctx.beginPath();for(const f of vis)path(f);ctx.fillStyle=C.visit;ctx.fill()}
+    ctx.beginPath();path(borders);ctx.strokeStyle=C.border;ctx.lineWidth=Math.max(1,m/1000);ctx.stroke();
+  }
+  const sh=ctx.createRadialGradient(W/2-R*.4,cy-R*.45,R*.1,W/2,cy,R*1.02);sh.addColorStop(0,"rgba(255,255,255,.10)");sh.addColorStop(.55,"rgba(255,255,255,0)");sh.addColorStop(1,"rgba(0,8,20,.42)");
+  ctx.beginPath();path({type:"Sphere"});ctx.fillStyle=sh;ctx.fill();
+  const lw=m/260;ctx.lineCap="round";ctx.lineJoin="round";
+  for(let k=0;k<st.done&&k<legs.length;k++){const L=legs[k];arc(L,0,1,hOf(L),cen);ctx.strokeStyle=C.past;ctx.lineWidth=lw*.75;ctx.stroke()}
+  if(st.fly){
+    const L=legs[st.fly.i-1];
+    ctx.beginPath();path({type:"LineString",coordinates:[LL(stops[st.fly.i-1]),st.fly.p]});ctx.strokeStyle="rgba(0,15,30,.18)";ctx.lineWidth=lw;ctx.stroke();
+    arc(L,0,st.fly.e,hOf(L),cen);ctx.strokeStyle=C.route;ctx.lineWidth=lw*1.25;ctx.shadowColor="rgba(255,77,46,.7)";ctx.shadowBlur=lw*3;ctx.stroke();ctx.shadowBlur=0;
+  }
+  const drawn=new Set(),shown=Math.max(st.done,st.fly?st.fly.i-1:-1),wide=st.scale<S0*1.3,labels=st.spin&&!st.end;
+  for(let i=Math.min(shown,stops.length-1);i>=0;i--){
+    const s=stops[i];if(drawn.has(s.name))continue;drawn.add(s.name);
+    if(!front(LL(s),cen))continue;const p=proj(LL(s)),cur=st.card===i;
+    ctx.beginPath();ctx.arc(p[0],p[1],m/(cur?70:120),0,7);ctx.fillStyle="#fff";ctx.fill();
+    ctx.beginPath();ctx.arc(p[0],p[1],m/(cur?130:220),0,7);ctx.fillStyle=C.route;ctx.fill();
+    if(cur){const pulse=(t*1.2)%1;ctx.beginPath();ctx.arc(p[0],p[1],m/70+pulse*m/22,0,7);ctx.strokeStyle=`rgba(255,77,46,${.7*(1-pulse)})`;ctx.lineWidth=m/400;ctx.stroke()}
+    else if(!wide||labels)txt(dn(s),p[0]+m/80,p[1]-m/90,m/(labels?62:46),"B","#0a1a28","left",1,"rgba(255,255,255,.9)");
+  }
+  if(st.fly){
+    const f=st.fly,L=legs[f.i-1],hm=hOf(L),alt=Math.sin(Math.PI*f.e);
+    const p=lift(f.p,hm*alt),q=lift(f.p2,hm*Math.sin(Math.PI*Math.min(1,f.e+.003))),g=proj(f.p),ang=Math.atan2(q[1]-p[1],q[0]-p[0])+Math.PI/2,ps=m*.07*(1+alt*.35);
+    plane(g[0]+alt*m*.035,g[1]+alt*m*.05,ang,ps*.9,true);plane(p[0],p[1],ang,ps,false);
+  }
+  const vg=ctx.createRadialGradient(W/2,H/2,m*.45,W/2,H/2,Math.hypot(W,H)*.6);vg.addColorStop(0,"rgba(0,0,0,0)");vg.addColorStop(1,"rgba(0,0,0,.45)");ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
+  const pad=m*.065,ttl=$("title").value.trim()||"Minhas viagens";
+  if(st.title>0){const a=st.title,fs=fit(ttl,m/11,"D",W-pad*2);
+    const gr=ctx.createLinearGradient(0,H-m*.4,0,H);gr.addColorStop(0,"rgba(3,8,14,0)");gr.addColorStop(1,`rgba(3,8,14,${.8*a})`);ctx.fillStyle=gr;ctx.fillRect(0,H-m*.4,W,m*.4);
+    txt(ttl,W/2,H-pad*2.1,fs,"D",C.ink,"center",a);
+    txt(`${legs.length} ${tx().flights} · ${new Set(stops.map(s=>s.name)).size} ${tx().cities}`,W/2,H-pad*1.1,m/30,"B",C.soft,"center",a)}
+  if(st.km!=null&&!st.spin){const a=st.kmA??1,x=vert?W/2:W-pad,al=vert?"center":"right",y=vert?pad*2.2:pad*1.6;
+    ctx.shadowColor="rgba(0,10,20,.55)";ctx.shadowBlur=m/60;ctx.shadowOffsetY=m/300;txt(tx().kmT,x,y-m*.06,m/40,"B","rgba(255,255,255,.9)",al,a);
+    txt(Math.round(st.km).toLocaleString(loc()),x,y+m*.01,m/15,"D",C.ink,al,a);ctx.shadowColor="transparent";ctx.shadowBlur=0;ctx.shadowOffsetY=0}
+  if(st.card!=null){const s=stops[st.card],a=st.cardA,bh=m*.38;
+    const gr=ctx.createLinearGradient(0,H-bh,0,H);gr.addColorStop(0,"rgba(3,8,14,0)");gr.addColorStop(1,`rgba(3,8,14,${.88*a})`);ctx.fillStyle=gr;ctx.fillRect(0,H-bh,W,bh);
+    const x=vert?W/2:pad,al=vert?"center":"left",fs=fit(dn(s),m/9.5,"D",W-pad*2);
+    const prev=st.card?stops[st.card-1]:null,leg=st.card?legs[st.card-1]:null;
+    txt(st.card?tx().stop(st.card+1,stops.length):tx().start,x,H-pad-m*.2,m/36,"B",C.soft,al,a);
+    txt(dn(s),x,H-pad-m*.075,fs,"D",C.ink,al,a);
+    const c0=cn(s),sub=[c0&&c0!==dn(s)?c0:"",leg?tx().since(km(leg.km),dn(prev)):""].filter(Boolean).join("   ·   ");
+    txt(sub,x,H-pad+m*.005,fit(sub,m/32,"B",W-pad*2),"B","rgba(255,255,255,.85)",al,a);
+  }
+  if(st.fade){ctx.fillStyle=`rgba(3,8,14,${.82*st.fade})`;ctx.fillRect(0,0,W,H)}
+  if(st.end!=null){const u=st.end,ap=k=>clamp((u-k)/.12,0,1),T=tx(),cities=new Set(stops.map(s=>s.name)).size;
+    const a1=ap(.12),fs=fit(ttl,m/(vert?8.5:10),"D",W-pad*2),ty=vert?H*.3:H*.36;
+    txt(ttl,W/2,ty,fs,"D",C.ink,"center",a1);
+    ctx.globalAlpha=a1;ctx.fillStyle=C.route;ctx.fillRect(W/2-m*.05,ty+m*.045,m*.1,m*.008);ctx.globalAlpha=1;
+    const stats=[[totalKm,T.kmL,1],[countries.length,T.ctry(countries.length)],[cities,T.cities],[legs.length,T.flights]];
+    const cols=vert?2:4,cw=Math.min(W-pad*2,m*(vert?.9:1.6))/cols,rh=m*.24,y0=vert?H*.47:H*.6;
+    stats.forEach(([n,l,hi],i)=>{const a=ap(.22+i*.06),c=i%cols,r=Math.floor(i/cols),cx=W/2-cw*cols/2+cw*(c+.5),y=y0+r*rh+(1-a)*m*.03;
+      const val=Math.round(n*e3(clamp((u-.22-i*.06)/.3,0,1))).toLocaleString(loc());
+      txt(val,cx,y,fit(String(Math.round(n).toLocaleString("en-US")),m/(vert?11:14),"D",cw*.88),"D",hi?"#ff7a5c":C.ink,"center",a);
+      txt(l,cx,y+m*.055,m/34,"B","rgba(255,255,255,.8)","center",a)});
+  }
+}
+
+function setFmt(){const f=$("fmt").value;[cv.width,cv.height]=f==="v"?[1080,1920]:f==="s"?[1080,1080]:[1920,1080]}
+let still=0;
+function loop(now){
+  if(playing){const t=(now-t0)/1000;draw(t);if(t>=tl.T){playing=false;$("play").textContent="▶ Assistir de novo";if(rec)rec.stop()}}
+  else if(!started){still=now/1000;draw(still)}
+  requestAnimationFrame(loop)
+}
+function play(){build();if(!tl.seg.length)return;started=true;playing=true;t0=performance.now();$("play").textContent="↺ Recomeçar"}
+$("play").onclick=()=>play();
+for(const id of ["trips","title","fmt","speed","lang"])$(id).addEventListener("input",()=>{if(id==="fmt")setFmt();build();if(!playing)draw(started?0:still)});
+
+$("rec").onclick=async()=>{
+  if(rec)return;build();if(!tl.seg.length)return;
+  if(!cv.captureStream||!window.MediaRecorder){$("msg").textContent="Este navegador não grava vídeo. Abra no Chrome ou Safari do computador, ou grave a tela enquanto assiste.";return}
+  const type=["video/mp4;codecs=avc1.640028","video/mp4;codecs=avc1.42E01E","video/mp4","video/webm;codecs=vp9","video/webm"].find(x=>MediaRecorder.isTypeSupported(x))||"";
+  const ext=type.includes("mp4")?"mp4":"webm",chunks=[];
+  const r=new MediaRecorder(cv.captureStream(30),{mimeType:type,videoBitsPerSecond:16e6});
+  r.ondataavailable=e=>e.data.size&&chunks.push(e.data);
+  r.onstop=async()=>{
+    rec=null;$("rec").disabled=false;$("rec").textContent="● Gravar";
+    const blob=new Blob(chunks,{type:type||"video/webm"}),name=(($("title").value||"viagens").replace(/[^\p{L}\p{N} ]/gu,"").trim()||"viagens")+"."+ext;
+    const o=$("out");o.textContent="";const v=document.createElement("video");v.controls=true;v.playsInline=true;v.src=URL.createObjectURL(blob);o.append(v);
+    const dl=await window.claude?.use?.("downloads").catch(()=>null);
+    if(!dl){$("recinfo").textContent="Vídeo pronto acima. Para baixar o arquivo, abra esta página no navegador do computador, ou grave a tela.";return}
+    const b=document.createElement("button");b.textContent="⬇ Baixar "+ext.toUpperCase();b.style.cssText="background:#f6f1e7;color:#050d16;width:100%;margin-top:8px";o.append(b);
+    const save=()=>dl.save({filename:name,data:blob}).then(()=>$("recinfo").textContent="Vídeo salvo.").catch(e=>$("recinfo").textContent=e?.code==="declined"?"Download cancelado. Toque em Baixar quando quiser.":"Não deu para baixar aqui. Abra no navegador do computador.");
+    b.onclick=save;save();
+  };
+  rec=r;$("rec").disabled=true;$("rec").textContent="Gravando…";$("recinfo").textContent="Gravando. Deixe esta aba aberta e visível até o fim.";
+  r.start(500);play();
+};
+
+for(let i=0;i<300;i++)stars.push({x:Math.random(),y:Math.random(),r:Math.random()<.85?1.4:2.4,a:.15+Math.random()*.6});
+setFmt();requestAnimationFrame(loop);
+Promise.all([fetch("countries.json").then(r=>r.json()),document.fonts.load("700 40px Unbounded").catch(()=>0),document.fonts.load("500 20px Inter").catch(()=>0)]).then(([topo])=>{
+  world=topojson.feature(topo,topo.objects.countries);
+  borders=topojson.mesh(topo,topo.objects.countries,(a,b)=>a!==b);
+  $("load").textContent="Mapa pronto. Toque em Assistir.";build();
+}).catch(()=>$("load").textContent="Não consegui carregar o mapa. Recarregue a página.");
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>

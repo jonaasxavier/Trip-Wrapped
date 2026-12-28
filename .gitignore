@@ -1,0 +1,9 @@
+# build output / packages
+*.zip
+dist/
+node_modules/
+# local secrets (never commit)
+.env
+.env.*
+# OS clutter
+.DS_Store
